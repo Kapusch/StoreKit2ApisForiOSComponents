@@ -4,7 +4,7 @@ Thanks for contributing.
 
 ## Prerequisites
 
-- macOS with Xcode installed (required for iOS SDK tooling)
+- macOS with Xcode 26.3 installed (required by the pinned .NET iOS workload)
 - .NET SDK 10 (this repo pins the `10.0.202` feature band via `global.json`)
 
 ## Local build

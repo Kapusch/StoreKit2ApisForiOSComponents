@@ -37,7 +37,7 @@ provenance rules.
 ## Build (local)
 
 Prerequisites:
-- macOS with Xcode installed
+- macOS with Xcode 26.3 installed
 - .NET SDK 10 (`global.json` pins the `10.0.202` feature band)
 
 Build native wrapper:

@@ -65,7 +65,7 @@ durable provenance; its retained commit or tag is.
 
 ## Required validation
 
-Run these commands on macOS before release work is merged:
+Run these commands on macOS with Xcode 26.3 selected before release work is merged:
 
 ```bash
 dotnet workload install ios --version 10.0.202
