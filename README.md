@@ -10,6 +10,7 @@ Public OSS repository that packages a StoreKit 2 iOS interop wrapper into a cons
 
 A NuGet package that:
 - provides a minimal managed API for StoreKit 2 purchase and restore flows;
+- exposes store-formatted subscription prices plus an optional annual-to-monthly equivalent formatted with StoreKit's native price style;
 - redistributes the native wrapper `xcframework` inside the `.nupkg`;
 - injects the wrapper into consuming apps through `buildTransitive` `NativeReference`.
 

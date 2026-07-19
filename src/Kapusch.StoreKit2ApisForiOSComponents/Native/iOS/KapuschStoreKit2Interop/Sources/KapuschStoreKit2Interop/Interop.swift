@@ -51,6 +51,7 @@ private struct OfferMetadataPayload: Codable {
   let introOfferDays: Int?
   let currentPrice: Decimal
   let currentPriceDisplayText: String
+  let monthlyEquivalentPriceDisplayText: String?
 }
 
 private final class PurchaseCallbackContext: @unchecked Sendable {
@@ -224,6 +225,19 @@ private func totalDays(for offer: Product.SubscriptionOffer?) -> Int? {
   }
 
   return unitValue * max(offer.periodCount, 1)
+}
+
+private func monthlyEquivalentPriceDisplayText(
+  for product: Product,
+  subscription: Product.SubscriptionInfo
+) -> String? {
+  guard subscription.subscriptionPeriod.unit == .year,
+    subscription.subscriptionPeriod.value == 1 else {
+    return nil
+  }
+
+  let monthlyPrice = product.price / Decimal(12)
+  return monthlyPrice.formatted(product.priceFormatStyle)
 }
 
 private struct PromotionalOfferInput {
@@ -652,7 +666,11 @@ public func kstorekit2_offer_metadata_start(
             isEligibleForIntroOffer: isEligibleForIntroOffer,
             introOfferDays: introOfferDays,
             currentPrice: product.price,
-            currentPriceDisplayText: product.displayPrice
+            currentPriceDisplayText: product.displayPrice,
+            monthlyEquivalentPriceDisplayText: monthlyEquivalentPriceDisplayText(
+              for: product,
+              subscription: subscription
+            )
           )
         )
       }

@@ -33,6 +33,9 @@ internal sealed class StoreKitOfferMetadataPayload
 
 	[JsonPropertyName("currentPriceDisplayText")]
 	public string? CurrentPriceDisplayText { get; init; }
+
+	[JsonPropertyName("monthlyEquivalentPriceDisplayText")]
+	public string? MonthlyEquivalentPriceDisplayText { get; init; }
 }
 
 internal static unsafe partial class StoreKitNativeInterop
@@ -622,7 +625,8 @@ internal static unsafe partial class StoreKitNativeInterop
 					item.IsEligibleForIntroOffer,
 					item.IntroOfferDays,
 					item.CurrentPrice,
-					item.CurrentPriceDisplayText
+					item.CurrentPriceDisplayText,
+					item.MonthlyEquivalentPriceDisplayText
 				))
 				.ToArray();
 		}

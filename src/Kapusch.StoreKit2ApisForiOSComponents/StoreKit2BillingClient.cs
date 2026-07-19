@@ -17,7 +17,8 @@ public sealed record StoreKitOfferMetadata(
   bool IsEligibleForIntroOffer,
   int? IntroOfferDays,
   decimal? CurrentPrice,
-  string? CurrentPriceDisplayText
+  string? CurrentPriceDisplayText,
+  string? MonthlyEquivalentPriceDisplayText = null
 );
 
 /// <summary>
