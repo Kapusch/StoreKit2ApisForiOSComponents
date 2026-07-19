@@ -5,3 +5,4 @@
 - Target framework: `net10.0-ios`
 - Native wrapper: `kstorekit2.xcframework`
 - Native injection: `buildTransitive` `NativeReference`
+- Offer metadata: store-formatted current price and optional monthly equivalent for one-year subscriptions
