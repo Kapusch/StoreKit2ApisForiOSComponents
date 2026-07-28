@@ -1,8 +1,10 @@
 import Foundation
 import StoreKit
+import UIKit
 
 public typealias KapuschStoreKit2PurchaseCallback = @convention(c) (
   Int32,
+  UnsafePointer<CChar>?,
   UnsafePointer<CChar>?,
   UnsafePointer<CChar>?,
   UnsafePointer<CChar>?,
@@ -29,7 +31,15 @@ public typealias KapuschStoreKit2OfferMetadataCallback = @convention(c) (
 public typealias KapuschStoreKit2TransactionUpdateCallback = @convention(c) (
   UnsafePointer<CChar>?,
   UnsafePointer<CChar>?,
+  UnsafePointer<CChar>?,
   UnsafePointer<CChar>?
+) -> Void
+
+public typealias KapuschStoreKit2OperationCallback = @convention(c) (
+  Int32,
+  UnsafePointer<CChar>?,
+  UnsafePointer<CChar>?,
+  UnsafeMutableRawPointer
 ) -> Void
 
 private enum NativeStatus: Int32 {
@@ -42,6 +52,7 @@ private enum NativeStatus: Int32 {
 private struct RestoreTransactionPayload: Codable {
   let productId: String
   let originalTransactionId: String
+  let transactionId: String
   let signedTransactionInfo: String
 }
 
@@ -84,6 +95,16 @@ private final class OfferMetadataCallbackContext: @unchecked Sendable {
   }
 }
 
+private final class OperationCallbackContext: @unchecked Sendable {
+  let callback: KapuschStoreKit2OperationCallback
+  let context: UnsafeMutableRawPointer
+
+  init(callback: @escaping KapuschStoreKit2OperationCallback, context: UnsafeMutableRawPointer) {
+    self.callback = callback
+    self.context = context
+  }
+}
+
 @MainActor
 private var transactionUpdatesTask: Task<Void, Never>?
 
@@ -106,27 +127,49 @@ private func callPurchaseCallback(
   status: NativeStatus,
   productId: String? = nil,
   originalTransactionId: String? = nil,
+  transactionId: String? = nil,
   signedTransactionInfo: String? = nil,
   errorCode: String? = nil,
   errorMessage: String? = nil
 ) {
   withCString(productId) { productIdC in
     withCString(originalTransactionId) { originalTransactionIdC in
-      withCString(signedTransactionInfo) { signedTransactionInfoC in
-        withCString(errorCode) { errorCodeC in
-          withCString(errorMessage) { errorMessageC in
-            callbackContext.callback(
-              status.rawValue,
-              productIdC,
-              originalTransactionIdC,
-              signedTransactionInfoC,
-              errorCodeC,
-              errorMessageC,
-              callbackContext.context
-            )
+      withCString(transactionId) { transactionIdC in
+        withCString(signedTransactionInfo) { signedTransactionInfoC in
+          withCString(errorCode) { errorCodeC in
+            withCString(errorMessage) { errorMessageC in
+              callbackContext.callback(
+                status.rawValue,
+                productIdC,
+                originalTransactionIdC,
+                transactionIdC,
+                signedTransactionInfoC,
+                errorCodeC,
+                errorMessageC,
+                callbackContext.context
+              )
+            }
           }
         }
       }
+    }
+  }
+}
+
+private func callOperationCallback(
+  _ callbackContext: OperationCallbackContext,
+  succeeded: Bool,
+  errorCode: String? = nil,
+  errorMessage: String? = nil
+) {
+  withCString(errorCode) { errorCodeC in
+    withCString(errorMessage) { errorMessageC in
+      callbackContext.callback(
+        succeeded ? NativeStatus.success.rawValue : NativeStatus.failed.rawValue,
+        errorCodeC,
+        errorMessageC,
+        callbackContext.context
+      )
     }
   }
 }
@@ -177,7 +220,8 @@ private func callTransactionUpdateCallback(
   _ callback: KapuschStoreKit2TransactionUpdateCallback?,
   productId: String?,
   originalTransactionId: String?,
-  transactionId: String?
+  transactionId: String?,
+  signedTransactionInfo: String?
 ) {
   guard let callback else {
     return
@@ -186,7 +230,9 @@ private func callTransactionUpdateCallback(
   withCString(productId) { productIdC in
     withCString(originalTransactionId) { originalTransactionIdC in
       withCString(transactionId) { transactionIdC in
-        callback(productIdC, originalTransactionIdC, transactionIdC)
+        withCString(signedTransactionInfo) { signedTransactionInfoC in
+          callback(productIdC, originalTransactionIdC, transactionIdC, signedTransactionInfoC)
+        }
       }
     }
   }
@@ -275,6 +321,7 @@ private func collectCurrentEntitlements(
         RestoreTransactionPayload(
           productId: transaction.productID,
           originalTransactionId: String(transaction.originalID),
+          transactionId: String(transaction.id),
           signedTransactionInfo: verificationResult.jwsRepresentation
         )
       )
@@ -347,13 +394,12 @@ private func executePurchase(
         let transactionJws = verificationResult.jwsRepresentation
         let originalId = String(transaction.originalID)
 
-        await transaction.finish()
-
         callPurchaseCallback(
           callbackContext,
           status: .success,
           productId: transaction.productID,
           originalTransactionId: originalId,
+          transactionId: String(transaction.id),
           signedTransactionInfo: transactionJws
         )
 
@@ -364,6 +410,7 @@ private func executePurchase(
           status: .failed,
           productId: transaction.productID,
           originalTransactionId: String(transaction.originalID),
+          transactionId: String(transaction.id),
           signedTransactionInfo: transactionJws,
           errorCode: "unverified_transaction",
           errorMessage: error.localizedDescription
@@ -409,17 +456,97 @@ public func kstorekit2_transaction_updates_start(
               transactionUpdatesCallback,
               productId: transaction.productID,
               originalTransactionId: String(transaction.originalID),
-              transactionId: String(transaction.id)
+              transactionId: String(transaction.id),
+              signedTransactionInfo: verificationResult.jwsRepresentation
             )
           }
-
-          await transaction.finish()
 
         case .unverified:
           continue
         }
       }
     }
+  }
+}
+
+@_cdecl("kstorekit2_offer_code_redeem_start")
+public func kstorekit2_offer_code_redeem_start(
+  _ callback: @escaping KapuschStoreKit2OperationCallback,
+  _ context: UnsafeMutableRawPointer
+) {
+  let callbackContext = OperationCallbackContext(callback: callback, context: context)
+
+  Task { @MainActor in
+    guard #available(iOS 16.0, *) else {
+      callOperationCallback(
+        callbackContext,
+        succeeded: false,
+        errorCode: "offer_code_sheet_requires_ios_16",
+        errorMessage: "The StoreKit 2 offer code sheet requires iOS 16 or later."
+      )
+      return
+    }
+
+    guard let windowScene = UIApplication.shared.connectedScenes
+      .compactMap({ $0 as? UIWindowScene })
+      .first(where: { $0.activationState == .foregroundActive }) else {
+      callOperationCallback(
+        callbackContext,
+        succeeded: false,
+        errorCode: "active_window_scene_unavailable",
+        errorMessage: "No active window scene is available to present the offer code sheet."
+      )
+      return
+    }
+
+    do {
+      try await AppStore.presentOfferCodeRedeemSheet(in: windowScene)
+      callOperationCallback(callbackContext, succeeded: true)
+    } catch {
+      let nsError = error as NSError
+      callOperationCallback(
+        callbackContext,
+        succeeded: false,
+        errorCode: "\(nsError.domain):\(nsError.code)",
+        errorMessage: nsError.localizedDescription
+      )
+    }
+  }
+}
+
+@_cdecl("kstorekit2_finish_transaction_start")
+public func kstorekit2_finish_transaction_start(
+  _ transactionIdPtr: UnsafePointer<CChar>?,
+  _ callback: @escaping KapuschStoreKit2OperationCallback,
+  _ context: UnsafeMutableRawPointer
+) {
+  let callbackContext = OperationCallbackContext(callback: callback, context: context)
+  guard let transactionId = sanitizeRequiredCstring(transactionIdPtr) else {
+    callOperationCallback(
+      callbackContext,
+      succeeded: false,
+      errorCode: "invalid_transaction_id",
+      errorMessage: "The transaction id is empty."
+    )
+    return
+  }
+
+  Task {
+    for await verificationResult in Transaction.unfinished {
+      guard case .verified(let transaction) = verificationResult else {
+        continue
+      }
+      guard String(transaction.id) == transactionId else {
+        continue
+      }
+
+      await transaction.finish()
+      callOperationCallback(callbackContext, succeeded: true)
+      return
+    }
+
+    // Finishing is idempotent. A missing unfinished transaction is already acknowledged.
+    callOperationCallback(callbackContext, succeeded: true)
   }
 }
 
@@ -606,6 +733,55 @@ public func kstorekit2_current_entitlements_start(
   Task { @MainActor in
     do {
       let transactions = await collectCurrentEntitlements(filterProductIds: filterProductIds)
+      let payloadData = try JSONEncoder().encode(transactions)
+      let payloadJson = String(data: payloadData, encoding: .utf8)
+      callRestoreCallback(
+        callbackContext,
+        status: .success,
+        payloadJson: payloadJson
+      )
+    } catch {
+      let nsError = error as NSError
+      callRestoreCallback(
+        callbackContext,
+        status: .failed,
+        errorCode: "\(nsError.domain):\(nsError.code)",
+        errorMessage: nsError.localizedDescription
+      )
+    }
+  }
+}
+
+@_cdecl("kstorekit2_unfinished_transactions_start")
+public func kstorekit2_unfinished_transactions_start(
+  _ productIdsJsonPtr: UnsafePointer<CChar>?,
+  _ callback: @escaping KapuschStoreKit2RestoreCallback,
+  _ context: UnsafeMutableRawPointer
+) {
+  let callbackContext = RestoreCallbackContext(callback: callback, context: context)
+  let filterProductIds = parseProductIdsJson(productIdsJsonPtr)
+
+  Task {
+    var transactions: [RestoreTransactionPayload] = []
+    for await verificationResult in Transaction.unfinished {
+      guard case .verified(let transaction) = verificationResult else {
+        continue
+      }
+      if !filterProductIds.isEmpty && !filterProductIds.contains(transaction.productID) {
+        continue
+      }
+
+      transactions.append(
+        RestoreTransactionPayload(
+          productId: transaction.productID,
+          originalTransactionId: String(transaction.originalID),
+          transactionId: String(transaction.id),
+          signedTransactionInfo: verificationResult.jwsRepresentation
+        )
+      )
+    }
+
+    do {
       let payloadData = try JSONEncoder().encode(transactions)
       let payloadJson = String(data: payloadData, encoding: .utf8)
       callRestoreCallback(
