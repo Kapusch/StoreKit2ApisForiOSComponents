@@ -10,6 +10,9 @@ Public OSS repository that packages a StoreKit 2 iOS interop wrapper into a cons
 
 A NuGet package that:
 - provides a minimal managed API for StoreKit 2 purchase and restore flows;
+- presents Apple’s offer-code redemption sheet on iOS 16+;
+- exposes current entitlements, unfinished verified transactions, transaction ids, and signed JWS payloads;
+- lets the consuming app finish a transaction explicitly after its own backend acknowledgement;
 - exposes store-formatted subscription prices plus an optional annual-to-monthly equivalent formatted with StoreKit's native price style;
 - redistributes the native wrapper `xcframework` inside the `.nupkg`;
 - injects the wrapper into consuming apps through `buildTransitive` `NativeReference`.
