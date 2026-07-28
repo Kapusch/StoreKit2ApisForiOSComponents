@@ -6,7 +6,17 @@ namespace Kapusch.StoreKit2.iOS;
 public sealed record StoreKitTransactionUpdate(
   string? ProductId,
   string? OriginalTransactionId,
-  string? TransactionId
+  string? TransactionId,
+  string? SignedTransactionInfo
+);
+
+/// <summary>
+/// Result of a StoreKit operation that does not itself create a purchase.
+/// </summary>
+public sealed record StoreKitOperationResult(
+  bool Succeeded,
+  string? ErrorCode = null,
+  string? ErrorMessage = null
 );
 
 /// <summary>
@@ -57,6 +67,20 @@ public interface IStoreKit2BillingClient
     CancellationToken cancellationToken = default
   );
 
+  Task<StoreKitRestoreResult> GetUnfinishedTransactionsAsync(
+    IReadOnlyList<string> productIds,
+    CancellationToken cancellationToken = default
+  );
+
+  Task<StoreKitOperationResult> PresentOfferCodeRedeemSheetAsync(
+    CancellationToken cancellationToken = default
+  );
+
+  Task<StoreKitOperationResult> FinishTransactionAsync(
+    string transactionId,
+    CancellationToken cancellationToken = default
+  );
+
   Task<IReadOnlyList<StoreKitOfferMetadata>> GetOfferMetadataAsync(
     IReadOnlyList<string> productIds,
     CancellationToken cancellationToken = default
@@ -103,6 +127,20 @@ public sealed class StoreKit2BillingClient : IStoreKit2BillingClient
     IReadOnlyList<string> productIds,
     CancellationToken cancellationToken = default
   ) => StoreKitNativeInterop.GetCurrentEntitlementsAsync(productIds, cancellationToken);
+
+  public Task<StoreKitRestoreResult> GetUnfinishedTransactionsAsync(
+    IReadOnlyList<string> productIds,
+    CancellationToken cancellationToken = default
+  ) => StoreKitNativeInterop.GetUnfinishedTransactionsAsync(productIds, cancellationToken);
+
+  public Task<StoreKitOperationResult> PresentOfferCodeRedeemSheetAsync(
+    CancellationToken cancellationToken = default
+  ) => StoreKitNativeInterop.PresentOfferCodeRedeemSheetAsync(cancellationToken);
+
+  public Task<StoreKitOperationResult> FinishTransactionAsync(
+    string transactionId,
+    CancellationToken cancellationToken = default
+  ) => StoreKitNativeInterop.FinishTransactionAsync(transactionId, cancellationToken);
 
   public Task<IReadOnlyList<StoreKitOfferMetadata>> GetOfferMetadataAsync(
     IReadOnlyList<string> productIds,
