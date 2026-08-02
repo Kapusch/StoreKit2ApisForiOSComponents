@@ -42,7 +42,10 @@ jobs:
           SOURCE_REF: ${{ github.event.inputs.source_ref }}
         run: |
           git fetch --no-tags origin '+refs/heads/*:refs/remotes/origin/*'
-          git fetch --tags origin
+          # actions/checkout can materialize an annotated trigger tag as a local ref
+          # targeting the peeled commit. Refresh from the immutable remote tag object
+          # so provenance checks compare the canonical annotation and target.
+          git fetch --force --tags origin
 
           if [[ "${{ github.event_name }}" == "workflow_dispatch" && -n "$SOURCE_REF" ]]; then
             if RESOLVED_SHA=$(git rev-parse --verify --end-of-options "${SOURCE_REF}^{commit}" 2>/dev/null); then
