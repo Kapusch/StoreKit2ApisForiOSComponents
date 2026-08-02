@@ -12,6 +12,7 @@ public sealed record StoreKitPurchaseResult(
   StoreKitInteropOutcome Outcome,
   string? ProductId,
   string? OriginalTransactionId,
+  string? TransactionId,
   string? SignedTransactionInfo,
   string? ErrorCode,
   string? ErrorMessage

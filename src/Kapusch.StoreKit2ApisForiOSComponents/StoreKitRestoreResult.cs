@@ -3,6 +3,7 @@ namespace Kapusch.StoreKit2.iOS;
 public sealed record StoreKitRestoreTransaction(
   string ProductId,
   string OriginalTransactionId,
+  string TransactionId,
   string SignedTransactionInfo
 );
 

@@ -6,3 +6,6 @@
 - Native wrapper: `kstorekit2.xcframework`
 - Native injection: `buildTransitive` `NativeReference`
 - Offer metadata: store-formatted current price and optional monthly equivalent for one-year subscriptions
+- Offer-code sheet: native StoreKit 2 presentation on iOS 16+
+- Recovery: verified unfinished transactions and signed JWS payloads
+- Acknowledgement: explicit transaction finishing after app/backend acceptance
